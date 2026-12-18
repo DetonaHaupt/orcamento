@@ -237,7 +237,7 @@ main{padding:8px 16px calc(var(--sb) + 104px);max-width:640px;margin:0 auto}
 <main id="main"></main>
 <nav class="tabs" id="tabs"></nav>
 <script>
-const APP_VERSION='2026.12.18-0329';
+const APP_VERSION='2026.12.18-0330';
 const SEED={"cartoes": ["Sicredi", "Nubank", "Mercado Pago"], "pessoas": [], "categorias": ["Moradia", "Contas da casa", "Alimentação", "Transporte", "Saúde", "Pets", "Assinaturas", "Compras", "Educação", "Trabalho", "Lazer", "Impostos e taxas", "Outros"], "contas": [], "faturas": [], "lancamentos": [], "receitas": [], "mesInicial": "2027-01"};
 'use strict';
 /* =========================================================
@@ -755,7 +755,7 @@ function startImport() {
           ${p.total != null || p.venc ? `<div class="field"><label style="width:auto;flex:1">Atualizar valor e vencimento</label><button type="button" class="toggle on" data-f="upd"></button></div>` : ''}
           <div class="field"><label style="width:auto;flex:1">Prever parcelas futuras</label><button type="button" class="toggle on" data-f="proj"></button></div>
         </div>
-        <p class="hint">Parcelas que você já tinha marcado para alguém (ex.: Aline) continuam no nome dela automaticamente.</p>
+        <p class="hint">Parcelas que você já tinha marcado para alguém continuam no nome da pessoa automaticamente.</p>
         <div class="flabel">Prévia</div><div class="list prev-list">${p.items.slice(0, 60).map(i => `<div class="row"><div class="main"><div class="t">${esc(i.desc)}</div><div class="s">${[ddmm(i.data), i.parcela].filter(Boolean).join(' · ')}</div></div><div class="r"><div class="a num">${fmt(i.valor)}</div></div></div>`).join('')}</div>`,
       onSave: sh => {
         const c = gc(sh, 'cartao'), m = gc(sh, 'mes');
