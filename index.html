@@ -237,7 +237,7 @@ main{padding:8px 16px calc(var(--sb) + 104px);max-width:640px;margin:0 auto}
 <main id="main"></main>
 <nav class="tabs" id="tabs"></nav>
 <script>
-const APP_VERSION='2026.12.18-0330';
+const APP_VERSION='2026.12.18-0339';
 const SEED={"cartoes": ["Sicredi", "Nubank", "Mercado Pago"], "pessoas": [], "categorias": ["Moradia", "Contas da casa", "Alimentação", "Transporte", "Saúde", "Pets", "Assinaturas", "Compras", "Educação", "Trabalho", "Lazer", "Impostos e taxas", "Outros"], "contas": [], "faturas": [], "lancamentos": [], "receitas": [], "mesInicial": "2027-01"};
 'use strict';
 /* =========================================================
@@ -411,6 +411,10 @@ function vInicio() {
         <div class="s"><span>Minha parte <b class="num" style="color:var(--text)">${fmt(x.minha)}</b></span>${x.terc ? `<span class="pos num">+${fmt(x.terc)}</span>` : ''}</div>
       </button>`).join('') + `</div>`;
   }
+  const fut = [1, 2, 3].map(n => { const m = addMonth(S.mes, n); const it = S.lancamentos.filter(l => l.mes === m && l.proj); return { m, tot: sum(it, 'valor'), meu: sum(it, l => l.valor - parteDe(l)), n: it.length }; }).filter(x => x.n);
+  if (fut.length) {
+    h += `<div class="section"><h2>Parcelas já comprometidas</h2></div><div class="list">` + fut.map(x => `<button class="row" data-a="goto-mes-cartoes" data-m="${x.m}"><div class="main"><div class="t" style="text-transform:capitalize">${mesLongo(x.m)}</div><div class="s">${x.n} parcela${x.n > 1 ? 's' : ''} prevista${x.n > 1 ? 's' : ''} nos cartões</div></div><div class="r"><div class="a num">${fmt(x.meu)}</div>${x.tot - x.meu > 0.004 ? `<div class="b pos">+${fmt(x.tot - x.meu)} de terceiros</div>` : '<div class="b">minha parte</div>'}</div></button>`).join('') + `</div>`;
+  }
   const pess = c.pessoas.filter(p => p.total > 0);
   if (pess.length) {
     h += `<div class="section"><h2>A receber</h2></div><div class="list">` + pess.map(p => `
@@ -513,6 +517,7 @@ function vAjustes() {
     `<div class="section"><h2>Backup</h2></div><div class="list">
       <button class="row" data-a="export"><div class="main"><div class="t">Exportar backup</div><div class="s">Arquivo .json com todos os dados</div></div>${I.share}</button>
       <button class="row" data-a="import-json"><div class="main"><div class="t">Restaurar backup</div><div class="s">Substitui os dados deste aparelho</div></div>${I.upload}</button>
+      <button class="row" data-a="projetar"><div class="main"><div class="t">Gerar parcelas futuras</div><div class="s">Cria as próximas parcelas das compras parceladas</div></div></button>
       <button class="row" data-a="export-csv"><div class="main"><div class="t">Exportar para planilha</div><div class="s">CSV com contas, faturas e lançamentos</div></div>${I.share}</button>
     </div>
     <p class="hint">Os dados ficam só neste iPhone (${n} registros). Faça um backup de vez em quando e guarde no Arquivos/iCloud.</p>
@@ -676,11 +681,19 @@ function propagate(l) {
   learn(l); const k = ruleKey(l); if (!k) return; const p = parc(l.parcela);
   S.lancamentos.forEach(o => { if (o !== l && o.mes > l.mes && ruleKey(o) === k && parc(o.parcela).n > p.n) { o.pessoa = l.pessoa; o.pct = l.pct; } });
 }
+function projetarTodos() {
+  const reais = S.lancamentos.filter(l => !l.proj && parc(l.parcela));
+  // só projeta a partir da ocorrência mais recente de cada compra parcelada
+  const ultima = reais.filter(l => !reais.some(o => o !== l && o.cartao === l.cartao && o.mes > l.mes && normDesc(o.desc) === normDesc(l.desc) && parc(o.parcela).N === parc(l.parcela).N));
+  let n = 0; ultima.forEach(l => n += projetar(l)); return n;
+}
+function migrar() { if (!S.projV) { projetarTodos(); S.projV = 1; save(); } }
 function projetar(l) {
   const p = parc(l.parcela); if (!p) return 0; let n = 0;
   for (let k = p.n + 1; k <= p.N; k++) {
     const mes = addMonth(l.mes, k - p.n), parcela = `${String(k).padStart(2, '0')}/${String(p.N).padStart(2, '0')}`;
-    if (S.lancamentos.some(o => o.mes === mes && o.cartao === l.cartao && normDesc(o.desc) === normDesc(l.desc) && parc(o.parcela)?.n === k && parc(o.parcela)?.N === p.N)) continue;
+    if (S.lancamentos.some(o => o.mes === mes && o.cartao === l.cartao && !o.proj)) continue; // mês já tem fatura real
+    if (S.lancamentos.some(o => o.mes === mes && o.cartao === l.cartao && normDesc(o.desc) === normDesc(l.desc) && parc(o.parcela)?.n === k && parc(o.parcela)?.N === p.N && Math.abs(o.valor - l.valor) < 0.05)) continue;
     S.lancamentos.push({ id: uid(), mes, cartao: l.cartao, data: l.data, desc: l.desc, parcela, cat: l.cat, valor: l.valor, pessoa: l.pessoa, pct: l.pct, proj: true }); n++;
   }
   return n;
@@ -867,6 +880,7 @@ document.addEventListener('click', e => {
     case 'toggle-conta': { e.stopPropagation(); const x = S.contas.find(k => k.id === t.dataset.id); x.paga = !x.paga; t.classList.toggle('on', x.paga); save(); setTimeout(render, 260); break; }
     case 'edit-conta': sheetConta(t.dataset.id); break;
     case 'edit-receita': sheetReceita(t.dataset.id); break;
+    case 'goto-mes-cartoes': S.mes = t.dataset.m; S.tab = 'cartoes'; commit(); window.scrollTo({ top: 0 }); break;
     case 'goto-card': S.tab = 'cartoes'; S.cartaoSel = t.dataset.c; commit(); window.scrollTo({ top: 0 }); break;
     case 'goto-pessoa': S.tab = 'pessoas'; S.pessoaSel = t.dataset.p; commit(); window.scrollTo({ top: 0 }); break;
     case 'sel-card': S.cartaoSel = t.dataset.c; commit(); break;
@@ -892,10 +906,11 @@ document.addEventListener('click', e => {
     }
     case 'export': shareFile(`orcamento-backup-${today()}.json`, JSON.stringify(S), 'application/json'); break;
     case 'export-csv': exportCSV(); break;
+    case 'projetar': { const n = projetarTodos(); commit(n ? `${n} parcelas futuras criadas` : 'Nenhuma parcela nova para criar'); break; }
     case 'import-json': pickFile('.json,application/json', txt => {
-      try { const st = JSON.parse(txt); if (st.v !== 1 || !Array.isArray(st.contas)) throw 0; if (!confirm('Substituir todos os dados deste aparelho pelo backup?')) return; S = st; commit('Backup restaurado'); } catch (_) { toast('Arquivo de backup inválido'); }
+      try { const st = JSON.parse(txt); if (st.v !== 1 || !Array.isArray(st.contas)) throw 0; if (!confirm('Substituir todos os dados deste aparelho pelo backup?')) return; S = st; migrar(); commit('Backup restaurado'); } catch (_) { toast('Arquivo de backup inválido'); }
     }); break;
-    case 'reset-seed': if (confirm('Substituir os dados atuais pelos dados da planilha (dez/2026 e jan/2027)? Faça um backup antes se precisar.')) { S = freshState(); commit('Dados da planilha carregados'); } break;
+    case 'reset-seed': if (confirm('Substituir os dados atuais pelos dados da planilha (dez/2026 e jan/2027)? Faça um backup antes se precisar.')) { S = freshState(); migrar(); commit('Dados recarregados'); } break;
     case 'wipe': if (confirm('Apagar todos os dados deste aparelho? Isso não pode ser desfeito.')) { const keep = { cartoes: S.cartoes, pessoas: S.pessoas, categorias: S.categorias }; S = { ...freshState(), ...keep, contas: [], faturas: [], lancamentos: [], receitas: [], regras: {}, recebidos: {}, mes: curMonth() }; commit('Dados apagados'); } break;
   }
 });
@@ -912,6 +927,7 @@ render = function () {
   requestAnimationFrame(step);
 };
 
+migrar();
 render();
 try { navigator.storage?.persist?.(); } catch (e) { }
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__NO_SW) {
